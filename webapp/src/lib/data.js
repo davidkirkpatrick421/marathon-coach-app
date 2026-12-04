@@ -1,8 +1,21 @@
-export const PLAN_START = new Date('2026-05-05')
+// Monday anchor — week 1 = Mon 4 May 2026 (matches mcp-server PLAN_START)
+export const PLAN_START = new Date('2026-05-04')
+export const RACE_DATE = new Date('2027-05-02')
+export const RACE_WEEK = 52
+export const TOTAL_WEEKS = 52
+
+const WEEK_MS = 7 * 24 * 60 * 60 * 1000
+
+export function weekOfDate(date) {
+  return Math.floor((new Date(date) - PLAN_START) / WEEK_MS) + 1
+}
 
 export function getCurrentWeek() {
-  const diff = Math.floor((new Date() - PLAN_START) / (7 * 24 * 60 * 60 * 1000))
-  return Math.min(Math.max(diff + 1, 1), 16)
+  return Math.min(Math.max(weekOfDate(new Date()), 1), TOTAL_WEEKS)
+}
+
+export function daysToRace() {
+  return Math.max(0, Math.ceil((RACE_DATE - new Date()) / (24 * 60 * 60 * 1000)))
 }
 
 export function getWeekDates(weekNum) {
@@ -29,12 +42,49 @@ export const baseline = [
   { label: 'Race Target', value: 'May 2027', sub: 'Belfast Marathon' },
 ]
 
+// Static fallback — the live source is the plan_phases table (see usePlanPhases)
 export const phases = [
-  { id: 1, name: 'Foundation', weeks: '1–16', dates: 'May–Aug 2026', color: '#22c55e', goal: 'Build structural readiness. All running easy. Tendons, glutes, aerobic engine.', active: true },
-  { id: 2, name: 'Aerobic Development', weeks: '17–32', dates: 'Sep–Dec 2026', color: '#3b82f6', goal: 'Train like a runner. Introduce tempo. Long run to 20km. Half marathon benchmark.', active: false },
-  { id: 3, name: 'Marathon Build', weeks: '33–48', dates: 'Jan–Apr 2027', color: '#f97316', goal: 'Race-specific work. Long run peaks at 30–32km. Tune-up half marathon in Feb/Mar.', active: false },
-  { id: 4, name: 'Taper', weeks: '49–51', dates: 'Apr–May 2027', color: '#a855f7', goal: 'Cut volume 40%/week, keep intensity. Trust the training.', active: false },
+  { id: 1, number: 1, name: 'Foundation',          startWeek: 1,  endWeek: 16, weeks: '1–16',  dates: 'May–Aug 2026',     goal: 'Build structural readiness. All running easy. Tendons, glutes, aerobic engine.' },
+  { id: 2, number: 2, name: 'Break',               startWeek: 17, endWeek: 30, weeks: '17–30', dates: 'Aug–Nov 2026',     goal: 'Unplanned break — Mournes event, ankle roll, life. No structured training.' },
+  { id: 3, number: 3, name: 'Aerobic Development', startWeek: 31, endWeek: 38, weeks: '31–38', dates: 'Dec 2026–Jan 2027', goal: 'Rebuild from ~12km/week. All easy, strides from week 35, 5km benchmark in week 38.' },
+  { id: 4, number: 4, name: 'Marathon Build',      startWeek: 39, endWeek: 49, weeks: '39–49', dates: 'Jan–Apr 2027',     goal: 'One quality session per week, MP segments in long runs, half marathon tune-up, long run peaks at 30km.' },
+  { id: 5, number: 5, name: 'Taper',               startWeek: 50, endWeek: 52, weeks: '50–52', dates: 'Apr–May 2027',     goal: 'Cut volume, keep sharpness. Race Sunday 2 May 2027.' },
 ]
+
+export const phaseExitTargets = {
+  Foundation: [
+    ['Long run',          '15–17km comfortably'],
+    ['Weekly mileage',    '25–30km'],
+    ['Easy pace',         'Drifting to 6:00–6:30/km naturally'],
+    ['Cycling',           '50km+ rides with solid fuelling'],
+    ['Body feel',         'Robust, not managed'],
+    ['Garmin prediction', 'Should show clear improvement'],
+  ],
+  'Aerobic Development': [
+    ['Long run',       '11km easy, no tibialis flare-up'],
+    ['Weekly mileage', '20–23km, 3 runs every week'],
+    ['Easy pace',      'Under 7:00/km at HR ≤120–125'],
+    ['Cadence',        '160+ spm on easy runs'],
+    ['Benchmark',      'parkrun 5km time logged (week 38)'],
+    ['Habits',         'Strength 1–2x/week, sleep back on track'],
+  ],
+  'Marathon Build': [
+    ['Long run',       '30km completed with race fuelling'],
+    ['Weekly mileage', 'Peak ~49km (3 runs) + cycling'],
+    ['Half marathon',  'Sub-1:52 → on track for 3:45–4:00'],
+    ['MP feel',        '10km @ 5:20–5:40/km feels controlled'],
+    ['Threshold',      '25min continuous tempo'],
+    ['Body feel',      'No niggles carried into taper'],
+  ],
+  Taper: [
+    ['Volume',     'Down ~25% then ~45% from peak'],
+    ['Sharpness',  'MP sessions feel easy'],
+    ['Race plan',  'Pacing + fuelling plan written down'],
+    ['Kit',        'Nothing new on race day'],
+    ['Sleep',      '8h+ nights in race week'],
+    ['Race day',   'Sun 2 May 2027 — Belfast'],
+  ],
+}
 
 export const phase1Weeks = [
   { week: 1,  run1: '3km easy', run2: '4km easy', longRun: '5km easy',  total: '12km', gym: 'Strength A', cycling: '20–25km', deload: false },

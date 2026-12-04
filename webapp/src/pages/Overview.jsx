@@ -1,7 +1,9 @@
 import { useMemo } from 'react'
 import { useActivities } from '../hooks/useActivities.js'
 import { usePlanWeeks } from '../hooks/usePlanWeeks.js'
-import { phases, phase1Weeks, getWeekDates } from '../lib/data.js'
+import { usePlanPhases } from '../hooks/usePlanPhases.js'
+import { phase1Weeks, getWeekDates, RACE_WEEK, daysToRace } from '../lib/data.js'
+import { phaseMeta, buildWeeklyMileage } from '../lib/plan.js'
 import ActivityFeed from '../components/ActivityFeed.jsx'
 import WeekSummaryCard from '../components/WeekSummaryCard.jsx'
 import MileageChart from '../components/MileageChart.jsx'
@@ -11,23 +13,14 @@ import ReadinessPanel from '../components/ReadinessPanel.jsx'
 import RaceGoalsHero from '../components/RaceGoalsHero.jsx'
 import WeeklyProgressRing from '../components/WeeklyProgressRing.jsx'
 
-const PHASE_ICON = {
-  Foundation:           'terrain',
-  'Aerobic Development':'water_drop',
-  'Marathon Build':     'local_fire_department',
-  Taper:                'flight_takeoff',
-}
-const PHASE_COLOR_CLASS = {
-  Foundation:           'text-phase-foundation border-phase-foundation/30',
-  'Aerobic Development':'text-phase-aerobic border-phase-aerobic/30',
-  'Marathon Build':     'text-phase-build border-phase-build/30',
-  Taper:                'text-phase-taper border-phase-taper/30',
-}
-
 export default function Overview({ currentWeek, onNavigate }) {
   const { activities, loading }             = useActivities()
   const { weeks: dbPlanWeeks, loading: planLoading } = usePlanWeeks()
+  const { phases, current: currentPhase } = usePlanPhases()
   const planWeek = dbPlanWeeks?.find(w => w.week === currentWeek) ?? phase1Weeks[currentWeek - 1]
+  const phaseLength = currentPhase.endWeek - currentPhase.startWeek + 1
+  const weekInPhase = Math.min(Math.max(currentWeek - currentPhase.startWeek + 1, 1), phaseLength)
+  const currentMeta = phaseMeta(currentPhase.name)
 
   const weekStats = useMemo(() => {
     const weekActs = activities.filter(a => a.week_number === currentWeek)
@@ -44,14 +37,10 @@ export default function Overview({ currentWeek, onNavigate }) {
     return { runs: runs.length, totalKm, avgHr, avgCadence }
   }, [activities, currentWeek])
 
-  const weeklyData = useMemo(() =>
-    phase1Weeks.slice(0, currentWeek).map(w => {
-      const actual = activities
-        .filter(a => a.week_number === w.week && ['Run', 'TrailRun', 'VirtualRun'].includes(a.activity_type))
-        .reduce((sum, a) => sum + parseFloat(a.distance_km || 0), 0)
-      return { week: `W${w.week}`, planned: parseFloat(w.total), actual: parseFloat(actual.toFixed(1)) }
-    }),
-    [activities, currentWeek]
+  // Rolling window: last 12 weeks + next 4
+  const weeklyData = useMemo(
+    () => buildWeeklyMileage(dbPlanWeeks, activities, currentWeek - 11, Math.min(currentWeek + 4, RACE_WEEK)),
+    [dbPlanWeeks, activities, currentWeek]
   )
 
   const cadenceData = useMemo(() =>
@@ -116,27 +105,27 @@ export default function Overview({ currentWeek, onNavigate }) {
       {/* Garmin sync */}
       <GarminSyncBadge />
 
-      {/* Phase 1 Progress */}
+      {/* Current phase progress */}
       <section className="flex flex-col gap-4">
         <div className="font-label-mono text-label-mono text-on-surface-variant uppercase tracking-widest">
-          Phase 1 Progress
+          Phase {currentPhase.number} Progress
         </div>
         <button
           onClick={() => onNavigate('phases')}
           className="bg-surface-container-low rounded-xl border border-white/5 p-6 flex flex-col gap-4 text-left w-full hover:border-white/15 hover:bg-surface-container transition-colors cursor-pointer"
         >
           <div className="flex justify-between items-center">
-            <span className="font-body-md text-body-md text-on-surface-variant">Foundation — May–Aug 2026</span>
-            <span className="font-label-mono text-label-mono text-primary">Week {currentWeek} / 16</span>
+            <span className="font-body-md text-body-md text-on-surface-variant">{currentPhase.name} — {currentPhase.dates}</span>
+            <span className="font-label-mono text-label-mono text-primary">Week {weekInPhase} / {phaseLength}</span>
           </div>
           <div className="w-full bg-white/5 h-1.5 rounded-full overflow-hidden">
             <div
-              className="h-full bg-phase-foundation rounded-full transition-all"
-              style={{ width: `${(currentWeek / 16) * 100}%` }}
+              className={`h-full ${currentMeta.bg} rounded-full transition-all`}
+              style={{ width: `${(weekInPhase / phaseLength) * 100}%` }}
             />
           </div>
           <div className="font-label-mono text-label-mono text-on-surface-variant/60">
-            {planWeek?.total} target · {16 - currentWeek} weeks remaining
+            {planWeek?.total} target · {currentPhase.endWeek - currentWeek} weeks left in phase · {RACE_WEEK - currentWeek} weeks ({daysToRace()} days) to race
           </div>
         </button>
       </section>
@@ -148,8 +137,9 @@ export default function Overview({ currentWeek, onNavigate }) {
         </div>
         <div className="flex flex-col gap-3">
           {phases.map(p => {
-            const colorCls = PHASE_COLOR_CLASS[p.name] ?? 'text-on-surface-variant border-white/10'
-            const icon     = PHASE_ICON[p.name] ?? 'timeline'
+            const meta     = phaseMeta(p.name)
+            const colorCls = `${meta.text} ${meta.border}`
+            const icon     = meta.icon
             return (
               <div
                 key={p.id}
@@ -165,7 +155,7 @@ export default function Overview({ currentWeek, onNavigate }) {
                   )}
                   {!p.active && (
                     <span className="font-label-mono text-label-mono text-on-surface-variant/40 uppercase shrink-0">
-                      Upcoming
+                      {p.status === 'past' ? 'Complete' : 'Upcoming'}
                     </span>
                   )}
                   <span className="font-body-md text-body-md text-on-surface-variant truncate hidden sm:block">

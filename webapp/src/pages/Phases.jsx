@@ -1,32 +1,33 @@
 import React, { useMemo, useState } from 'react'
 import { useActivities } from '../hooks/useActivities.js'
 import { usePlanWeeks } from '../hooks/usePlanWeeks.js'
-import { phases, phase1Weeks, getWeekDates } from '../lib/data.js'
+import { usePlanPhases } from '../hooks/usePlanPhases.js'
+import { phase1Weeks, phaseExitTargets, getWeekDates, RACE_WEEK, daysToRace } from '../lib/data.js'
+import { phaseMeta } from '../lib/plan.js'
 
-const PHASE_META = {
-  Foundation:           { icon: 'terrain',              color: 'phase-foundation', colorHex: '#94A3B8' },
-  'Aerobic Development':{ icon: 'water_drop',            color: 'phase-aerobic',    colorHex: '#38BDF8' },
-  'Marathon Build':     { icon: 'local_fire_department', color: 'phase-build',      colorHex: '#F97316' },
-  Taper:                { icon: 'flight_takeoff',        color: 'phase-taper',      colorHex: '#A855F7' },
-}
+function PhaseHeroCard({ phase, totalPhases, currentWeek, onScrollToCurrentWeek }) {
+  const meta        = phaseMeta(phase.name)
+  const phaseLength = phase.endWeek - phase.startWeek + 1
+  const weekInPhase = Math.min(Math.max(currentWeek - phase.startWeek + 1, 1), phaseLength)
+  const pct         = Math.round((weekInPhase / phaseLength) * 100)
+  const weeksLeft   = phase.endWeek - currentWeek
+  const weeksToRace = RACE_WEEK - currentWeek
 
-function PhaseHeroCard({ currentWeek, onScrollToCurrentWeek }) {
-  const pct = Math.round((currentWeek / 16) * 100)
   return (
     <button
       onClick={onScrollToCurrentWeek}
-      className="relative bg-surface-container-low rounded-xl border border-phase-foundation/30 p-6 overflow-hidden flex flex-col gap-4 w-full text-left cursor-pointer hover:bg-surface-container-high/60 transition-colors group"
+      className={`relative bg-surface-container-low rounded-xl border ${meta.border} p-6 overflow-hidden flex flex-col gap-4 w-full text-left cursor-pointer hover:bg-surface-container-high/60 transition-colors group`}
     >
-      <div className="absolute -top-24 -right-24 w-64 h-64 bg-phase-foundation/10 rounded-full blur-3xl pointer-events-none" />
+      <div className={`absolute -top-24 -right-24 w-64 h-64 ${meta.glow} rounded-full blur-3xl pointer-events-none`} />
       <div className="flex items-start justify-between relative z-10">
         <div>
           <div className="flex items-center gap-2 mb-2">
-            <span className="material-symbols-outlined text-phase-foundation text-[20px]">terrain</span>
-            <span className="font-label-mono text-label-mono text-phase-foundation uppercase tracking-widest">
-              Phase 1 of 4
+            <span className={`material-symbols-outlined ${meta.text} text-[20px]`}>{meta.icon}</span>
+            <span className={`font-label-mono text-label-mono ${meta.text} uppercase tracking-widest`}>
+              Phase {phase.number} of {totalPhases}
             </span>
           </div>
-          <h1 className="font-display-lg-mobile text-display-lg-mobile text-on-surface">Foundation</h1>
+          <h1 className="font-display-lg-mobile text-display-lg-mobile text-on-surface">{phase.name}</h1>
         </div>
         <div className="flex items-center gap-3 shrink-0">
           <div className="flex items-center gap-2 bg-success-green/10 border border-success-green/20 px-3 py-1.5 rounded-full">
@@ -39,22 +40,19 @@ function PhaseHeroCard({ currentWeek, onScrollToCurrentWeek }) {
         </div>
       </div>
       <p className="font-body-md text-body-md text-on-surface-variant relative z-10 max-w-xl">
-        Building base aerobic capacity and musculo-skeletal resilience. Focus on consistent, low-intensity volume.
+        {phase.goal}
       </p>
       <div className="flex flex-col gap-2 relative z-10">
         <div className="flex justify-between font-label-mono text-label-mono">
-          <span className="text-phase-foundation">Week {currentWeek}</span>
-          <span className="text-on-surface-variant">of 16</span>
+          <span className={meta.text}>Week {currentWeek} · {weekInPhase} of {phaseLength} in phase</span>
+          <span className="text-on-surface-variant">Wks {phase.weeks}</span>
         </div>
         <div className="h-1.5 w-full bg-white/5 rounded-full overflow-hidden">
-          <div
-            className="h-full bg-phase-foundation rounded-full transition-all"
-            style={{ width: `${pct}%` }}
-          />
+          <div className={`h-full ${meta.bg} rounded-full transition-all`} style={{ width: `${pct}%` }} />
         </div>
         <div className="font-label-mono text-label-mono text-on-surface-variant/50">
-          May 2026 — Aug 2026 · {16 - currentWeek} weeks remaining
-          <span className="ml-3 text-phase-foundation/60 group-hover:text-phase-foundation transition-colors">
+          {phase.dates} · {weeksLeft} {weeksLeft === 1 ? 'week' : 'weeks'} left in phase · {weeksToRace} weeks ({daysToRace()} days) to race
+          <span className={`ml-3 ${meta.text} opacity-60 group-hover:opacity-100 transition-opacity`}>
             · Jump to current week ↓
           </span>
         </div>
@@ -63,7 +61,7 @@ function PhaseHeroCard({ currentWeek, onScrollToCurrentWeek }) {
   )
 }
 
-function TrainingTimeline() {
+function TrainingTimeline({ phases }) {
   return (
     <section className="flex flex-col gap-3">
       <div className="font-label-mono text-label-mono text-on-surface-variant uppercase tracking-widest">
@@ -71,28 +69,30 @@ function TrainingTimeline() {
       </div>
       <div className="flex flex-col gap-3">
         {phases.map(p => {
-          const meta = PHASE_META[p.name] ?? PHASE_META.Taper
+          const meta = phaseMeta(p.name)
           return (
             <div
               key={p.id}
               className={`bg-surface-container-low rounded-xl border p-5 flex items-center gap-4 transition-opacity ${
-                p.active
-                  ? `border-${meta.color}/30`
-                  : 'border-white/5 opacity-70'
-              }`}
+                p.status === 'active' ? meta.border : 'border-white/5'
+              } ${p.status === 'upcoming' ? 'opacity-70' : p.status === 'past' ? 'opacity-50' : ''}`}
             >
-              <span className={`material-symbols-outlined text-${meta.color} text-[22px]`}>{meta.icon}</span>
+              <span className={`material-symbols-outlined ${meta.text} text-[22px]`}>{meta.icon}</span>
               <div className="flex-1 min-w-0">
                 <div className="font-headline-md text-headline-md text-on-surface">{p.name}</div>
-                <div className="font-label-mono text-label-mono text-on-surface-variant mt-0.5">{p.dates}</div>
+                <div className="font-label-mono text-label-mono text-on-surface-variant mt-0.5">
+                  {p.dates} · Wks {p.weeks}
+                </div>
               </div>
-              {p.active ? (
+              {p.status === 'active' ? (
                 <div className="flex items-center gap-2 bg-success-green/10 border border-success-green/20 px-2.5 py-1 rounded-full shrink-0">
                   <div className="w-1.5 h-1.5 rounded-full bg-success-green animate-pulse" />
                   <span className="font-label-mono text-[10px] text-success-green uppercase tracking-wider">Active</span>
                 </div>
               ) : (
-                <span className="font-label-mono text-label-mono text-on-surface-variant/40 uppercase shrink-0">Upcoming</span>
+                <span className="font-label-mono text-label-mono text-on-surface-variant/40 uppercase shrink-0">
+                  {p.status === 'past' ? 'Complete' : 'Upcoming'}
+                </span>
               )}
             </div>
           )
@@ -102,19 +102,20 @@ function TrainingTimeline() {
   )
 }
 
+// Actual-km colour: green on/over target, amber current week, red missed; neutral when no target (break weeks)
+function actualColorFor(w, actualKm, isCurrent, emptyCls) {
+  const targetKm = w.totalKm ?? parseFloat(w.total)
+  if (actualKm == null || actualKm <= 0) return emptyCls
+  if (!targetKm) return 'text-on-surface-variant'
+  if (actualKm >= targetKm) return 'text-success-green'
+  return isCurrent ? 'text-primary' : 'text-error'
+}
+
 function AccordionWeek({ w, isCurrent, isPast, actual }) {
   const [open, setOpen] = useState(isCurrent)
-  const targetKm = parseFloat(w.total)
   const actualKm = actual != null ? parseFloat(actual.toFixed(1)) : null
   const hasActual = actualKm != null && actualKm > 0
-
-  const actualColor = !hasActual
-    ? 'text-on-surface-variant/40'
-    : actualKm >= targetKm
-      ? 'text-success-green'
-      : isCurrent
-        ? 'text-primary'
-        : 'text-error'
+  const actualColor = actualColorFor(w, actualKm, isCurrent, 'text-on-surface-variant/40')
 
   return (
     <article
@@ -177,7 +178,7 @@ function AccordionWeek({ w, isCurrent, isPast, actual }) {
                     {r.label}
                   </span>
                 </div>
-                <span className={`font-label-mono text-label-mono font-bold ${r.highlight ? 'text-primary-fixed-dim' : 'text-on-surface'}`}>
+                <span className={`font-label-mono text-label-mono font-bold text-right ml-3 ${r.highlight ? 'text-primary-fixed-dim' : 'text-on-surface'}`}>
                   {r.val}
                 </span>
               </div>
@@ -231,16 +232,8 @@ function DesktopTable({ planWeeks, currentWeek, weekActuals }) {
             const isCurrent = w.week === currentWeek
             const isPast    = w.week < currentWeek
             const actual    = weekActuals[w.week]
-            const targetKm  = parseFloat(w.total)
             const actualKm  = actual != null ? parseFloat(actual.toFixed(1)) : null
-
-            const actualColor = actualKm == null
-              ? 'text-on-surface-variant/30'
-              : actualKm >= targetKm
-                ? 'text-success-green'
-                : isCurrent
-                  ? 'text-primary'
-                  : 'text-error'
+            const actualColor = actualColorFor(w, actualKm, isCurrent, 'text-on-surface-variant/30')
 
             return (
               <React.Fragment key={w.week}>
@@ -285,9 +278,18 @@ function DesktopTable({ planWeeks, currentWeek, weekActuals }) {
 }
 
 export default function Phases({ currentWeek }) {
-  const { activities }       = useActivities()
-  const { weeks: dbWeeks }   = usePlanWeeks()
-  const planWeeks            = dbWeeks ?? phase1Weeks
+  const { activities }        = useActivities()
+  const { weeks: dbWeeks }    = usePlanWeeks()
+  const { phases, current }   = usePlanPhases()
+  const [selectedId, setSelectedId] = useState(null)
+
+  const selected = phases.find(p => p.id === selectedId) ?? current
+  const viewingCurrent = selected.id === current.id
+
+  const planWeeks = useMemo(() => {
+    const all = dbWeeks ?? phase1Weeks
+    return all.filter(w => w.week >= selected.startWeek && w.week <= selected.endWeek)
+  }, [dbWeeks, selected])
 
   const weekActuals = useMemo(() => {
     const map = {}
@@ -300,79 +302,120 @@ export default function Phases({ currentWeek }) {
   }, [activities])
 
   function scrollToCurrentWeek() {
-    // md breakpoint = 768px; pick the element that's actually rendered
-    const id = window.innerWidth >= 768 ? 'current-week-desktop' : 'current-week-mobile'
-    const el = document.getElementById(id)
-    if (!el) return
-    const offset = 72 // sticky nav height
-    const top = el.getBoundingClientRect().top + window.scrollY - offset
-    window.scrollTo({ top, behavior: 'smooth' })
+    const doScroll = () => {
+      // md breakpoint = 768px; pick the element that's actually rendered
+      const id = window.innerWidth >= 768 ? 'current-week-desktop' : 'current-week-mobile'
+      const el = document.getElementById(id)
+      if (!el) return
+      const offset = 72 // sticky nav height
+      const top = el.getBoundingClientRect().top + window.scrollY - offset
+      window.scrollTo({ top, behavior: 'smooth' })
+    }
+    if (!viewingCurrent) {
+      setSelectedId(current.id)
+      requestAnimationFrame(() => requestAnimationFrame(doScroll))
+    } else {
+      doScroll()
+    }
   }
+
+  const selMeta     = phaseMeta(selected.name)
+  const exitTargets = phaseExitTargets[selected.name]
+  const isBreak     = selected.name === 'Break'
 
   return (
     <div className="flex flex-col gap-10">
 
-      <PhaseHeroCard currentWeek={currentWeek} onScrollToCurrentWeek={scrollToCurrentWeek} />
+      <PhaseHeroCard
+        phase={current}
+        totalPhases={phases.length}
+        currentWeek={currentWeek}
+        onScrollToCurrentWeek={scrollToCurrentWeek}
+      />
 
-      <TrainingTimeline />
+      <TrainingTimeline phases={phases} />
 
-      {/* Phase detail heading */}
-      <div className="flex flex-col gap-2">
-        <div className="font-label-mono text-label-mono text-on-surface-variant uppercase tracking-widest">
-          Foundation — Week by Week
+      {/* Week-by-week — pill sub-tabs per phase */}
+      <section className="flex flex-col gap-6">
+        <div className="flex gap-2 overflow-x-auto hide-scrollbar -mx-1 px-1">
+          {phases.map(p => {
+            const active = p.id === selected.id
+            return (
+              <button
+                key={p.id}
+                onClick={() => setSelectedId(p.id)}
+                className={`shrink-0 px-4 py-2 rounded-full font-label-mono text-label-mono uppercase tracking-wider border transition-colors ${
+                  active
+                    ? 'bg-primary/15 border-primary/40 text-primary'
+                    : 'bg-surface-container-low border-white/5 text-on-surface-variant hover:text-on-surface hover:border-white/15'
+                }`}
+              >
+                {p.name}
+              </button>
+            )
+          })}
         </div>
-        <p className="font-body-md text-body-md text-on-surface-variant">
-          All running is easy pace — genuinely conversational. Every 4th week is a deload.
-        </p>
-      </div>
 
-      {/* Mobile: accordion */}
-      <div className="flex flex-col gap-3 md:hidden">
-        {planWeeks.map(w => (
-          <AccordionWeek
-            key={w.week}
-            w={w}
-            isCurrent={w.week === currentWeek}
-            isPast={w.week < currentWeek}
-            actual={weekActuals[w.week]}
-          />
-        ))}
-      </div>
-
-      {/* Desktop: table */}
-      <div className="hidden md:block">
-        <DesktopTable planWeeks={planWeeks} currentWeek={currentWeek} weekActuals={weekActuals} />
-      </div>
-
-      {/* Legend (desktop only) */}
-      <div className="hidden md:flex flex-wrap gap-x-5 gap-y-1.5 font-label-mono text-label-mono">
-        <span className="text-primary">● Current week</span>
-        <span className="text-tertiary">↓ Deload week</span>
-        <span className="text-success-green">Actual in green = on/over target</span>
-        <span className="opacity-40">Dimmed = complete</span>
-      </div>
-
-      {/* Phase 1 Exit Targets */}
-      <section className="flex flex-col gap-4">
-        <div className="font-label-mono text-label-mono text-on-surface-variant uppercase tracking-widest">
-          Phase 1 Exit Targets
+        <div className="flex flex-col gap-2">
+          <div className={`font-label-mono text-label-mono uppercase tracking-widest ${selMeta.text}`}>
+            {selected.name} — Week by Week
+          </div>
+          <p className="font-body-md text-body-md text-on-surface-variant">{selected.goal}</p>
         </div>
-        <div className="bg-surface-container-low rounded-xl border border-white/5 p-6 grid grid-cols-1 sm:grid-cols-2 gap-4">
-          {[
-            ['Long run',          '15–17km comfortably'],
-            ['Weekly mileage',    '25–30km'],
-            ['Easy pace',         'Drifting to 6:00–6:30/km naturally'],
-            ['Cycling',           '50km+ rides with solid fuelling'],
-            ['Body feel',         'Robust, not managed'],
-            ['Garmin prediction', 'Should show clear improvement'],
-          ].map(([k, v]) => (
-            <div key={k}>
-              <span className="font-label-mono text-label-mono text-on-surface-variant">{k}: </span>
-              <span className="font-body-md text-body-md text-on-surface">{v}</span>
+
+        {planWeeks.length === 0 ? (
+          <div className="bg-surface-container-low rounded-xl border border-white/5 p-6 font-body-md text-body-md text-on-surface-variant">
+            Loading plan…
+          </div>
+        ) : (
+          <>
+            {/* Mobile: accordion */}
+            <div className="flex flex-col gap-3 md:hidden">
+              {planWeeks.map(w => (
+                <AccordionWeek
+                  key={w.week}
+                  w={w}
+                  isCurrent={w.week === currentWeek}
+                  isPast={w.week < currentWeek}
+                  actual={weekActuals[w.week]}
+                />
+              ))}
             </div>
-          ))}
-        </div>
+
+            {/* Desktop: table */}
+            <div className="hidden md:block">
+              <DesktopTable planWeeks={planWeeks} currentWeek={currentWeek} weekActuals={weekActuals} />
+            </div>
+          </>
+        )}
+
+        {/* Legend (desktop only) */}
+        {!isBreak && (
+          <div className="hidden md:flex flex-wrap gap-x-5 gap-y-1.5 font-label-mono text-label-mono">
+            <span className="text-primary">● Current week</span>
+            <span className="text-tertiary">↓ Deload week</span>
+            <span className="text-success-green">Actual in green = on/over target</span>
+            <span className="opacity-40">Dimmed = complete</span>
+          </div>
+        )}
       </section>
+
+      {/* Phase exit targets */}
+      {exitTargets && (
+        <section className="flex flex-col gap-4">
+          <div className="font-label-mono text-label-mono text-on-surface-variant uppercase tracking-widest">
+            {selected.name} Exit Targets
+          </div>
+          <div className="bg-surface-container-low rounded-xl border border-white/5 p-6 grid grid-cols-1 sm:grid-cols-2 gap-4">
+            {exitTargets.map(([k, v]) => (
+              <div key={k}>
+                <span className="font-label-mono text-label-mono text-on-surface-variant">{k}: </span>
+                <span className="font-body-md text-body-md text-on-surface">{v}</span>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
     </div>
   )

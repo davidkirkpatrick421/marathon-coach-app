@@ -1,21 +1,21 @@
 import { useMemo } from 'react'
 import { useActivities } from '../hooks/useActivities.js'
-import { phase1Weeks } from '../lib/data.js'
+import { usePlanWeeks } from '../hooks/usePlanWeeks.js'
+import { getCurrentWeek, RACE_WEEK } from '../lib/data.js'
+import { buildWeeklyMileage } from '../lib/plan.js'
 import MileageChart from '../components/MileageChart.jsx'
 import CadenceChart from '../components/CadenceChart.jsx'
 
 export default function Trends() {
   const { activities } = useActivities()
 
+  const { weeks: planWeeks } = usePlanWeeks()
+
+  // Rolling window: last 12 weeks + next 4
   const weeklyData = useMemo(() => {
-    const runTypes = ['Run', 'TrailRun', 'VirtualRun']
-    return phase1Weeks.map(w => {
-      const actual = activities
-        .filter(a => a.week_number === w.week && runTypes.includes(a.activity_type))
-        .reduce((sum, a) => sum + parseFloat(a.distance_km || 0), 0)
-      return { week: `W${w.week}`, planned: parseFloat(w.total), actual: parseFloat(actual.toFixed(1)) }
-    }).filter(d => d.actual > 0 || d.planned > 0)
-  }, [activities])
+    const current = getCurrentWeek()
+    return buildWeeklyMileage(planWeeks, activities, current - 11, Math.min(current + 4, RACE_WEEK))
+  }, [planWeeks, activities])
 
   const cadenceData = useMemo(() =>
     activities

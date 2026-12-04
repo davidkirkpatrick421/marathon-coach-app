@@ -15,6 +15,7 @@ export function registerSummaryTool(server) {
     async () => {
       const weekNum = currentWeekNumber()
 
+      const today = new Date().toISOString().split('T')[0]
       const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString().split('T')[0]
 
       const RUN_TYPES = ['Run', 'TrailRun', 'VirtualRun']
@@ -36,7 +37,7 @@ export function registerSummaryTool(server) {
           .eq('week_number', weekNum),
         supabase
           .from('plan_weeks')
-          .select('total_target_km, run1_target_km, run2_target_km, long_run_target_km, is_deload, notes')
+          .select('total_target_km, run1_target_km, run2_target_km, long_run_target_km, run1_session, run2_session, long_run_session, gym_session, cycling_target_km, is_deload, notes')
           .eq('week_number', weekNum)
           .single(),
         supabase
@@ -48,8 +49,11 @@ export function registerSummaryTool(server) {
         supabase
           .from('plan_phases')
           .select('phase_number, name, start_date, end_date, goal')
-          .eq('active', true)
-          .single(),
+          .lte('start_date', today)
+          .gte('end_date', today)
+          .order('phase_number', { ascending: false })
+          .limit(1)
+          .maybeSingle(),
         supabase
           .from('checkins')
           .select('week_number, calf_status, knee_status, energy_level, motivation_level, avg_sleep_score, avg_sleep_hrs, session_feedback, coaching_questions')
@@ -88,8 +92,11 @@ export function registerSummaryTool(server) {
         plan: {
           race: 'Belfast Marathon — May 2027',
           goals: { northStar: 'Sub-3:00', A: '3:15–3:30', B: '3:45–4:00' },
-          startDate: '2026-05-05',
+          startDate: '2026-05-04',
+          raceDate: '2027-05-02',
+          raceWeek: 52,
           totalWeeks: 52,
+          targetGoal: 'B (3:45–4:00) — plan volume and paces are built for this after the Aug–Nov break',
         },
         currentWeek: {
           number: weekNum,
@@ -99,6 +106,11 @@ export function registerSummaryTool(server) {
           run1TargetKm: planWeek?.run1_target_km ? parseFloat(planWeek.run1_target_km) : null,
           run2TargetKm: planWeek?.run2_target_km ? parseFloat(planWeek.run2_target_km) : null,
           longRunTargetKm: planWeek?.long_run_target_km ? parseFloat(planWeek.long_run_target_km) : null,
+          run1Session: planWeek?.run1_session ?? null,
+          run2Session: planWeek?.run2_session ?? null,
+          longRunSession: planWeek?.long_run_session ?? null,
+          gymSession: planWeek?.gym_session ?? null,
+          cyclingTargetKm: planWeek?.cycling_target_km ? parseFloat(planWeek.cycling_target_km) : null,
           isDeload: planWeek?.is_deload ?? false,
           planNotes: planWeek?.notes ?? null,
           runs: (weekActivities ?? []).map(a => ({
@@ -110,7 +122,7 @@ export function registerSummaryTool(server) {
             avg_cadence: a.avg_cadence,
           })),
         },
-        currentPhase: phase ?? { phase_number: 1, name: 'Foundation', goal: 'Build aerobic base — easy running only' },
+        currentPhase: phase ?? null,
         recentWeekTotals: Object.entries(weekTotals)
           .sort(([a], [b]) => Number(a) - Number(b))
           .map(([week, km]) => ({ week: Number(week), km: Math.round(km * 10) / 10 })),
