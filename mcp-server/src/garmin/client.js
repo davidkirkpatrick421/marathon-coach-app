@@ -22,20 +22,15 @@ export async function getGarminClient() {
 
   if (tokenFetchError) console.error('[Garmin] Token fetch error:', tokenFetchError.code, tokenFetchError.message)
 
+  // The OAuth1 token (~1 year lifetime) is what the library uses to mint new OAuth2
+  // access tokens, so restore whenever both tokens exist. Do NOT gate this on
+  // oauth2.refresh_token_expires_at — that field is unused for refresh, and gating on it
+  // forced a password login (which fails from the server) once it passed on 16 Dec 2026.
   if (tokenRow?.oauth1_token && tokenRow?.oauth2_token) {
-    const now = Date.now() / 1000
-    const refreshExpiry = tokenRow.oauth2_token?.refresh_token_expires_at ?? 0
-
-    if (refreshExpiry > now) {
-      // Refresh token still valid — load and trust it. The library auto-refreshes
-      // the access token on first API call if needed; no network call required here.
-      GCClient.loadToken(tokenRow.oauth1_token, tokenRow.oauth2_token)
-      console.log('[Garmin] Session restored from saved tokens')
-      garminClient = GCClient
-      return garminClient
-    }
-
-    console.warn('[Garmin] Refresh token expired, re-authenticating')
+    GCClient.loadToken(tokenRow.oauth1_token, tokenRow.oauth2_token)
+    console.log('[Garmin] Session restored from saved tokens')
+    garminClient = GCClient
+    return garminClient
   }
 
   // Fall back to credential login
